@@ -99,10 +99,24 @@ async function main(): Promise<void> {
   }, TICK_INTERVAL_MS);
 
   // Opt-in: only starts if STATUS_TOKEN is set, so existing setups are unaffected.
+  // Uses its own connection through the read-only Postgres role — never the
+  // read-write `db` above — so the HTTP side of this process structurally
+  // cannot write, matching prompt.md's constraint.
   const statusToken = process.env.STATUS_TOKEN;
   let httpServer: Awaited<ReturnType<typeof buildHttpServer>> | undefined;
   if (statusToken) {
-    httpServer = buildHttpServer({ db, creditGuard, schedulerStateStore, statusToken });
+    const readOnlyDatabaseUrl = requireEnv("DATABASE_URL_READONLY");
+    const readOnlyDb = createDb(readOnlyDatabaseUrl);
+    const readOnlyCreditGuard = new CreditGuard(
+      { dailyCeiling, closingReserve, monthlyQuota },
+      new PgCreditStore(readOnlyDb),
+    );
+    httpServer = buildHttpServer({
+      db: readOnlyDb,
+      creditGuard: readOnlyCreditGuard,
+      schedulerStateStore: new PgSchedulerStateStore(readOnlyDb),
+      statusToken,
+    });
     const port = Number(process.env.PORT ?? 8080);
     await httpServer.listen({ host: "0.0.0.0", port });
     console.log(`[boot] status endpoint listening on :${port}`);
