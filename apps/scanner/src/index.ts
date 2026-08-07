@@ -12,6 +12,7 @@ import { CreditRefusalError, OddsApiError } from "./api/errors.js";
 import { PHASE1_SPORT_KEYS, type Phase1SportKey } from "./config/phase1.js";
 import { evaluateTick, markPolled } from "./schedule/scheduler.js";
 import { finalizeClosingCaptures } from "./schedule/closingCapture.js";
+import { buildHttpServer } from "./server/httpServer.js";
 
 const TICK_INTERVAL_MS = 60_000;
 
@@ -97,9 +98,20 @@ async function main(): Promise<void> {
     tick().catch((err) => console.error("[tick] unhandled error:", err));
   }, TICK_INTERVAL_MS);
 
+  // Opt-in: only starts if STATUS_TOKEN is set, so existing setups are unaffected.
+  const statusToken = process.env.STATUS_TOKEN;
+  let httpServer: Awaited<ReturnType<typeof buildHttpServer>> | undefined;
+  if (statusToken) {
+    httpServer = buildHttpServer({ db, creditGuard, schedulerStateStore, statusToken });
+    const port = Number(process.env.PORT ?? 8080);
+    await httpServer.listen({ host: "0.0.0.0", port });
+    console.log(`[boot] status endpoint listening on :${port}`);
+  }
+
   process.on("SIGTERM", () => {
     console.log("[shutdown] SIGTERM received, stopping tick loop");
     clearInterval(interval);
+    void httpServer?.close();
     process.exit(0);
   });
 }
