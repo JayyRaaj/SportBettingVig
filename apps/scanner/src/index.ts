@@ -1,0 +1,110 @@
+import { loadEnv } from "./config/loadEnv.js";
+loadEnv();
+
+import { createDb } from "./db/client.js";
+import { PgCreditStore } from "./db/pgCreditStore.js";
+import { PgSchedulerStateStore } from "./db/pgSchedulerStateStore.js";
+import { upsertEvents } from "./db/eventsStore.js";
+import { buildSnapshotRows, insertSnapshots } from "./db/snapshotsStore.js";
+import { CreditGuard } from "./credit/creditGuard.js";
+import { OddsApiClient } from "./api/oddsApiClient.js";
+import { CreditRefusalError, OddsApiError } from "./api/errors.js";
+import { PHASE1_SPORT_KEYS, type Phase1SportKey } from "./config/phase1.js";
+import { evaluateTick, markPolled } from "./schedule/scheduler.js";
+import { finalizeClosingCaptures } from "./schedule/closingCapture.js";
+
+const TICK_INTERVAL_MS = 60_000;
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required env var ${name}`);
+  return value;
+}
+
+async function main(): Promise<void> {
+  const databaseUrl = requireEnv("DATABASE_URL");
+  const apiKey = requireEnv("ODDS_API_KEY");
+
+  const dailyCeiling = Number(process.env.CREDIT_DAILY_CEILING ?? 60);
+  const closingReserve = Number(process.env.CREDIT_CLOSING_RESERVE ?? 6);
+  const monthlyQuota = Number(process.env.CREDIT_MONTHLY_QUOTA ?? 500);
+
+  const db = createDb(databaseUrl);
+  const creditGuard = new CreditGuard(
+    { dailyCeiling, closingReserve, monthlyQuota },
+    new PgCreditStore(db),
+  );
+  const oddsApiClient = new OddsApiClient({ apiKey }, creditGuard);
+  const schedulerStateStore = new PgSchedulerStateStore(db);
+
+  async function tick(): Promise<void> {
+    const now = new Date();
+
+    // Free endpoint — refresh discovery for both sports every tick.
+    const upcomingCommenceTimes = new Map<Phase1SportKey, Date[]>();
+    for (const sportKey of PHASE1_SPORT_KEYS) {
+      try {
+        const apiEvents = await oddsApiClient.getEvents(sportKey);
+        await upsertEvents(db, apiEvents);
+        upcomingCommenceTimes.set(sportKey, apiEvents.map((e) => new Date(e.commence_time)));
+      } catch (err) {
+        console.error(`[tick] event discovery failed for ${sportKey}:`, err);
+      }
+    }
+
+    const due = await evaluateTick(now, upcomingCommenceTimes, schedulerStateStore);
+    for (const sport of due) {
+      try {
+        const result = await oddsApiClient.getOdds(sport.sportKey, sport.reason);
+        await upsertEvents(db, result.events);
+        await insertSnapshots(db, buildSnapshotRows(result.events, now, result.creditsCharged));
+        await markPolled(schedulerStateStore, sport.sportKey, sport.tier, now);
+        console.log(
+          `[tick] polled ${sport.sportKey} tier=${sport.tier} reason=${sport.reason} ` +
+            `events=${result.events.length} credits=${result.creditsCharged}`,
+        );
+      } catch (err) {
+        if (err instanceof CreditRefusalError) {
+          console.warn(`[tick] ${sport.sportKey} poll refused: ${err.message}`);
+        } else if (err instanceof OddsApiError) {
+          console.error(`[tick] ${sport.sportKey} /odds request failed: ${err.message}`);
+        } else {
+          console.error(`[tick] unexpected error polling ${sport.sportKey}:`, err);
+        }
+      }
+    }
+
+    const finalized = await finalizeClosingCaptures(db, now);
+    const missed = finalized.filter((r) => r.outcome === "missed");
+    if (missed.length > 0) {
+      console.warn(`[tick] ${missed.length} MISSED_CLOSE event(s) this tick: ${missed.map((m) => m.eventId).join(", ")}`);
+    }
+  }
+
+  console.log("[boot] checking for missed closes from any downtime...");
+  const bootResult = await finalizeClosingCaptures(db, new Date());
+  const bootMissed = bootResult.filter((r) => r.outcome === "missed");
+  if (bootMissed.length > 0) {
+    console.warn(
+      `[boot] ${bootMissed.length} game(s) started while this process was down with no closing line captured: ` +
+        bootMissed.map((m) => m.eventId).join(", "),
+    );
+  }
+
+  console.log(`[boot] starting scheduler tick loop (every ${TICK_INTERVAL_MS / 1000}s)`);
+  await tick();
+  const interval = setInterval(() => {
+    tick().catch((err) => console.error("[tick] unhandled error:", err));
+  }, TICK_INTERVAL_MS);
+
+  process.on("SIGTERM", () => {
+    console.log("[shutdown] SIGTERM received, stopping tick loop");
+    clearInterval(interval);
+    process.exit(0);
+  });
+}
+
+main().catch((err) => {
+  console.error("[fatal]", err);
+  process.exit(1);
+});

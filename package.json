@@ -1,0 +1,9 @@
+{
+  "name": "sportbettingvig",
+  "private": true,
+  "version": "0.0.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.17.1"
+}

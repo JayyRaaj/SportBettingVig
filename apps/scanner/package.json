@@ -1,0 +1,28 @@
+{
+  "name": "@sportbettingvig/scanner",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/index.ts",
+    "db:generate": "drizzle-kit generate",
+    "predb:migrate": "tsx src/db/checkMigrationSafety.ts",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.36.4",
+    "postgres": "^3.4.5"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4",
+    "tsx": "^4.19.2",
+    "@types/node": "^20.16.11",
+    "drizzle-kit": "^0.28.1"
+  }
+}
