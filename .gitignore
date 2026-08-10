@@ -3,5 +3,6 @@ dist/
 .dist/
 .env
 .env.local
+deploy/env.yaml
 *.log
 coverage/
