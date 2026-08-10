@@ -6,12 +6,16 @@ import { PgCreditStore } from "./db/pgCreditStore.js";
 import { PgSchedulerStateStore } from "./db/pgSchedulerStateStore.js";
 import { upsertEvents } from "./db/eventsStore.js";
 import { buildSnapshotRows, insertSnapshots } from "./db/snapshotsStore.js";
+import { insertSignals } from "./db/signalsStore.js";
+import { gradeClosingLines } from "./db/closingLinesStore.js";
 import { CreditGuard } from "./credit/creditGuard.js";
 import { OddsApiClient } from "./api/oddsApiClient.js";
 import { CreditRefusalError, OddsApiError } from "./api/errors.js";
 import { PHASE1_SPORT_KEYS, type Phase1SportKey } from "./config/phase1.js";
 import { evaluateTick, markPolled } from "./schedule/scheduler.js";
 import { finalizeClosingCaptures } from "./schedule/closingCapture.js";
+import { detectSignals } from "./core/signalDetector.js";
+import type { DevigMethod } from "./core/devig.js";
 import { buildHttpServer } from "./server/httpServer.js";
 
 const TICK_INTERVAL_MS = 60_000;
@@ -29,6 +33,7 @@ async function main(): Promise<void> {
   const dailyCeiling = Number(process.env.CREDIT_DAILY_CEILING ?? 60);
   const closingReserve = Number(process.env.CREDIT_CLOSING_RESERVE ?? 6);
   const monthlyQuota = Number(process.env.CREDIT_MONTHLY_QUOTA ?? 500);
+  const devigMethod: DevigMethod = process.env.DEVIG_METHOD === "multiplicative" ? "multiplicative" : "power";
 
   const db = createDb(databaseUrl);
   const creditGuard = new CreditGuard(
@@ -59,7 +64,12 @@ async function main(): Promise<void> {
         const result = await oddsApiClient.getOdds(sport.sportKey, sport.reason);
         await upsertEvents(db, result.events);
         await insertSnapshots(db, buildSnapshotRows(result.events, now, result.creditsCharged));
+        const newSignals = detectSignals(result.events, now, devigMethod);
+        await insertSignals(db, newSignals);
         await markPolled(schedulerStateStore, sport.sportKey, sport.tier, now);
+        if (newSignals.length > 0) {
+          console.log(`[tick] ${newSignals.length} signal(s) flagged for ${sport.sportKey}`);
+        }
         console.log(
           `[tick] polled ${sport.sportKey} tier=${sport.tier} reason=${sport.reason} ` +
             `events=${result.events.length} credits=${result.creditsCharged}`,
@@ -80,6 +90,8 @@ async function main(): Promise<void> {
     if (missed.length > 0) {
       console.warn(`[tick] ${missed.length} MISSED_CLOSE event(s) this tick: ${missed.map((m) => m.eventId).join(", ")}`);
     }
+
+    await gradeClosingLines(db, devigMethod);
   }
 
   console.log("[boot] checking for missed closes from any downtime...");
