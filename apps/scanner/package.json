@@ -11,6 +11,7 @@
     "dev": "tsx src/index.ts",
     "report": "tsx src/cli/report.ts",
     "replay": "tsx src/cli/replay.ts",
+    "dupes": "tsx src/cli/duplicateDetection.ts",
     "db:generate": "drizzle-kit generate",
     "predb:migrate": "tsx src/db/checkMigrationSafety.ts",
     "db:migrate": "drizzle-kit migrate",
