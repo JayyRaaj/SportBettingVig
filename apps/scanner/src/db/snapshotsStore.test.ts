@@ -144,4 +144,15 @@ describe("buildSnapshotRows", () => {
   it("returns an empty array for an empty events list (no-events response)", () => {
     expect(buildSnapshotRows([], CAPTURED_AT, 0)).toEqual([]);
   });
+
+  it("FIX 1: tags is_in_play false when captured before commence_time", () => {
+    const rows = buildSnapshotRows([event()], CAPTURED_AT, 1); // commence_time is 11h after CAPTURED_AT
+    expect(rows.every((r) => r.isInPlay === false)).toBe(true);
+  });
+
+  it("FIX 1: tags is_in_play true when captured after commence_time", () => {
+    const started = event({ commence_time: "2026-08-06T10:00:00Z" }); // before CAPTURED_AT
+    const rows = buildSnapshotRows([started], CAPTURED_AT, 1);
+    expect(rows.every((r) => r.isInPlay === true)).toBe(true);
+  });
 });

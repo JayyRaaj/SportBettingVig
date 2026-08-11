@@ -18,6 +18,23 @@ export interface GradedSignalRow {
   beatClose: boolean;
 }
 
+export interface SignalListingRow {
+  eventId: string;
+  commenceTime: string;
+  isInPlay: boolean;
+  bookmaker: string;
+  outcome: string;
+  evPct: number;
+  nBooksInConsensus: number;
+  consensusFairProb: number;
+  consensusRawSum: number;
+}
+
+export interface ExclusionBreakdownRow {
+  reason: string;
+  count: number;
+}
+
 export interface ReportInput {
   gradedSignals: GradedSignalRow[];
   ungradedSignalCount: number;
@@ -26,6 +43,8 @@ export interface ReportInput {
   monthlyQuota: number;
   dbSizeBytes: number | null;
   dbPlanLimitBytes: number | null;
+  topSignals: SignalListingRow[];
+  exclusionBreakdown: ExclusionBreakdownRow[];
 }
 
 export interface GroupStat {
@@ -57,6 +76,8 @@ export interface ReportOutput {
   ungradedSignalCount: number;
   dbSizeBytes: number | null;
   dbPlanLimitBytes: number | null;
+  topSignals: SignalListingRow[];
+  exclusionBreakdown: ExclusionBreakdownRow[];
 }
 
 function mean(values: number[]): number {
@@ -135,5 +156,7 @@ export function computeReport(input: ReportInput): ReportOutput {
     ungradedSignalCount: input.ungradedSignalCount,
     dbSizeBytes: input.dbSizeBytes,
     dbPlanLimitBytes: input.dbPlanLimitBytes,
+    topSignals: input.topSignals,
+    exclusionBreakdown: input.exclusionBreakdown,
   };
 }

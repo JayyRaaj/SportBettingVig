@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, notInArray } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { closingLines, events, snapshots } from "./schema.js";
+import { fetchRecentPollPresence } from "./snapshotsStore.js";
 import { computeClosingLines } from "../core/closingLine.js";
 import type { DevigMethod } from "../core/devig.js";
 import type { Logger } from "../credit/types.js";
@@ -44,7 +45,8 @@ export async function gradeClosingLines(
 
     if (rows.length === 0) continue;
 
-    const { rows: closingRows, skipped } = computeClosingLines(rows, devigMethod);
+    const continuityEligible = await fetchRecentPollPresence(db, event.eventId, event.closingCapturedAt);
+    const { rows: closingRows, skipped } = computeClosingLines(rows, devigMethod, continuityEligible);
     for (const skip of skipped) {
       logger.warn(`[closing_line] ${event.eventId} outcome=${skip.outcome} skipped: ${skip.reason}`);
     }

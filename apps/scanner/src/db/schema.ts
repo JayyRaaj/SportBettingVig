@@ -4,11 +4,13 @@ import {
   index,
   integer,
   pgTable,
+  pgView,
   primaryKey,
   serial,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+import { eq, sql } from "drizzle-orm";
 
 // Mirrors prompt.md "Data model (Postgres via Drizzle)" exactly. Snapshots
 // are append-only and immutable — nothing in this codebase should ever
@@ -42,6 +44,10 @@ export const snapshots = pgTable(
     priceDecimal: doublePrecision("price_decimal").notNull(),
     bookOverround: doublePrecision("book_overround").notNull(),
     creditsCharged: integer("credits_charged").notNull(),
+    // true when captured_at is after the event's commence_time at capture
+    // time. In-play snapshots are kept (never dropped) but must never reach
+    // consensus/signal generation — see core/inPlay.ts.
+    isInPlay: boolean("is_in_play").notNull(),
   },
   (table) => [
     index("snapshots_event_captured_idx").on(table.eventId, table.capturedAt),
@@ -58,7 +64,12 @@ export const signals = pgTable("signals", {
   bookmaker: text("bookmaker").notNull(),
   outcome: text("outcome").notNull(),
   bookDecimal: doublePrecision("book_decimal").notNull(),
+  // Renormalized so that, per market, consensus_fair_prob across outcomes
+  // sums to exactly 1 (math spec FIX 3). consensus_raw_prob/consensus_raw_sum
+  // preserve the pre-normalization values for auditing book disagreement.
   consensusFairProb: doublePrecision("consensus_fair_prob").notNull(),
+  consensusRawProb: doublePrecision("consensus_raw_prob").notNull(),
+  consensusRawSum: doublePrecision("consensus_raw_sum").notNull(),
   nBooksInConsensus: integer("n_books_in_consensus").notNull(),
   evPct: doublePrecision("ev_pct").notNull(),
   kellyUsed: doublePrecision("kelly_used").notNull(),
@@ -95,3 +106,41 @@ export const schedulerState = pgTable("scheduler_state", {
   lastPolledAt: timestamp("last_polled_at", { withTimezone: true }).notNull(),
   lastTier: text("last_tier").notNull(),
 });
+
+// FIX 4/5: one row per exclusion reason per `replay` (or live tick) run, so
+// `pnpm report` can show which eligibility filter is doing the work without
+// requiring every individual exclusion to be retained.
+export const exclusionLog = pgTable("exclusion_log", {
+  id: serial("id").primaryKey(),
+  runAt: timestamp("run_at", { withTimezone: true }).notNull(),
+  source: text("source").notNull(), // "replay" | "live"
+  reason: text("reason").notNull(),
+  count: integer("count").notNull(),
+});
+
+// FIX 5 (dashboard visibility): a signal on its own doesn't show which event
+// it belongs to or whether it was accidentally evaluated in-play — a prior
+// debugging cycle was lost to a hidden doubleheader. This view joins in the
+// event context every signal listing should show by default.
+export const signalsView = pgView("signals_view").as((qb) =>
+  qb
+    .select({
+      id: signals.id,
+      detectedAt: signals.detectedAt,
+      eventId: signals.eventId,
+      commenceTime: events.commenceTime,
+      isInPlay: sql<boolean>`${signals.detectedAt} > ${events.commenceTime}`.as("is_in_play"),
+      bookmaker: signals.bookmaker,
+      outcome: signals.outcome,
+      bookDecimal: signals.bookDecimal,
+      consensusFairProb: signals.consensusFairProb,
+      consensusRawProb: signals.consensusRawProb,
+      consensusRawSum: signals.consensusRawSum,
+      nBooksInConsensus: signals.nBooksInConsensus,
+      evPct: signals.evPct,
+      kellyUsed: signals.kellyUsed,
+      devigMethod: signals.devigMethod,
+    })
+    .from(signals)
+    .innerJoin(events, eq(events.eventId, signals.eventId)),
+);

@@ -1,4 +1,5 @@
 import { devigBook, type DevigMethod } from "./devig.js";
+import { applyBookEligibility } from "./bookEligibility.js";
 import { buildMarketConsensus, type ConsensusBookInput } from "./consensus.js";
 
 export interface ClosingSnapshotRow {
@@ -26,12 +27,16 @@ export interface ClosingLineComputation {
 
 /**
  * Computes the closing line (whole-market consensus fair price) for every
- * outcome quoted in the final pre-start snapshot of one event. Math spec
- * section 5 (CLV): p_close from the final snapshot, d_close = 1 / p_close.
+ * outcome quoted in the final pre-start snapshot of one event, after
+ * running the same FIX 4 eligibility pipeline used for live signals (a
+ * frozen/erroneous book shouldn't corrupt the closing line any more than it
+ * should corrupt a live signal). Math spec section 5 (CLV): p_close from
+ * the final snapshot, d_close = 1 / p_close.
  */
 export function computeClosingLines(
   snapshotRows: ClosingSnapshotRow[],
   devigMethod: DevigMethod = "power",
+  continuityEligible: ReadonlySet<string> | null = null,
 ): ClosingLineComputation {
   const byBookmaker = new Map<string, ClosingSnapshotRow[]>();
   for (const row of snapshotRows) {
@@ -58,20 +63,30 @@ export function computeClosingLines(
     }
   }
 
+  const eligibility = applyBookEligibility(consensusInputs, continuityEligible);
+  const consensus = buildMarketConsensus(eligibility.eligibleByOutcome);
+
   const rows: ClosingLineRow[] = [];
   const skipped: ClosingLineSkip[] = [];
 
+  if (consensus.status !== "ok") {
+    for (const outcome of outcomes) {
+      skipped.push({ outcome, reason: consensus.reasons[outcome] ?? "market-wide insufficient_books" });
+    }
+    return { rows, skipped };
+  }
+
   for (const outcome of outcomes) {
-    const consensus = buildMarketConsensus(consensusInputs, outcome);
-    if (consensus.outcome !== "ok") {
-      skipped.push({ outcome, reason: consensus.reason });
+    const outcomeConsensus = consensus.perOutcome[outcome];
+    if (!outcomeConsensus) {
+      skipped.push({ outcome, reason: "no eligible books quoted this outcome" });
       continue;
     }
     rows.push({
       outcome,
-      closingFairProb: consensus.fairProb,
-      closingDecimal: 1 / consensus.fairProb,
-      nBooks: consensus.nBooks,
+      closingFairProb: outcomeConsensus.fairProb,
+      closingDecimal: 1 / outcomeConsensus.fairProb,
+      nBooks: outcomeConsensus.nBooks,
     });
   }
 

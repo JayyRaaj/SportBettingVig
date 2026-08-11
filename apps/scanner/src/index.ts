@@ -5,9 +5,10 @@ import { createDb } from "./db/client.js";
 import { PgCreditStore } from "./db/pgCreditStore.js";
 import { PgSchedulerStateStore } from "./db/pgSchedulerStateStore.js";
 import { upsertEvents } from "./db/eventsStore.js";
-import { buildSnapshotRows, insertSnapshots } from "./db/snapshotsStore.js";
+import { buildSnapshotRows, fetchRecentPollPresence, insertSnapshots } from "./db/snapshotsStore.js";
 import { insertSignals } from "./db/signalsStore.js";
 import { gradeClosingLines } from "./db/closingLinesStore.js";
+import { exclusionLog } from "./db/schema.js";
 import { CreditGuard } from "./credit/creditGuard.js";
 import { OddsApiClient } from "./api/oddsApiClient.js";
 import { CreditRefusalError, OddsApiError } from "./api/errors.js";
@@ -64,9 +65,40 @@ async function main(): Promise<void> {
         const result = await oddsApiClient.getOdds(sport.sportKey, sport.reason);
         await upsertEvents(db, result.events);
         await insertSnapshots(db, buildSnapshotRows(result.events, now, result.creditsCharged));
-        const newSignals = detectSignals(result.events, now, devigMethod);
+
+        const continuityEligibleByEvent = new Map<string, ReadonlySet<string>>();
+        for (const event of result.events) {
+          const eligible = await fetchRecentPollPresence(db, event.id, now);
+          if (eligible != null) continuityEligibleByEvent.set(event.id, eligible);
+        }
+
+        const { rows: newSignals, exclusions } = detectSignals(
+          result.events,
+          now,
+          devigMethod,
+          undefined,
+          continuityEligibleByEvent,
+        );
         await insertSignals(db, newSignals);
         await markPolled(schedulerStateStore, sport.sportKey, sport.tier, now);
+        if (exclusions.length > 0) {
+          const countsByReason = new Map<string, number>();
+          for (const exclusion of exclusions) {
+            console.warn(
+              `[eligibility] ${exclusion.eventId} ${exclusion.bookmaker}/${exclusion.outcome} excluded: ` +
+                `${exclusion.reason}=${exclusion.value}`,
+            );
+            countsByReason.set(exclusion.reason, (countsByReason.get(exclusion.reason) ?? 0) + 1);
+          }
+          await db.insert(exclusionLog).values(
+            [...countsByReason.entries()].map(([reason, count]) => ({
+              runAt: now,
+              source: "live" as const,
+              reason,
+              count,
+            })),
+          );
+        }
         if (newSignals.length > 0) {
           console.log(`[tick] ${newSignals.length} signal(s) flagged for ${sport.sportKey}`);
         }

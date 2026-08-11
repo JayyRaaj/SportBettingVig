@@ -23,6 +23,8 @@ function baseInput(gradedSignals: GradedSignalRow[]) {
     monthlyQuota: 500,
     dbSizeBytes: null,
     dbPlanLimitBytes: null,
+    topSignals: [],
+    exclusionBreakdown: [],
   };
 }
 

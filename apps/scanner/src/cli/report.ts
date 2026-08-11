@@ -3,7 +3,13 @@ loadEnv();
 
 import { createDb } from "../db/client.js";
 import { PgCreditStore } from "../db/pgCreditStore.js";
-import { fetchDbSizeBytes, fetchGradedSignals, fetchMissedCloseCount } from "../db/reportStore.js";
+import {
+  fetchDbSizeBytes,
+  fetchGradedSignals,
+  fetchLatestExclusionBreakdown,
+  fetchMissedCloseCount,
+  fetchSignalsView,
+} from "../db/reportStore.js";
 import { CreditGuard } from "../credit/creditGuard.js";
 import { computeReport, MIN_SAMPLE_FOR_VERDICT, BEAT_CLOSE_THRESHOLD_PCT, type ReportOutput } from "../core/report.js";
 
@@ -71,6 +77,29 @@ function render(report: ReportOutput): string {
     `Database size: ${formatBytes(report.dbSizeBytes)}` +
       (report.dbPlanLimitBytes ? ` / ${formatBytes(report.dbPlanLimitBytes)}` : ""),
   );
+  lines.push("");
+
+  lines.push("-- Signals by exclusion reason (most recent replay/live run) --");
+  if (report.exclusionBreakdown.length === 0) {
+    lines.push("  (none recorded)");
+  } else {
+    for (const { reason, count } of report.exclusionBreakdown) {
+      lines.push(`  ${reason}: ${count}`);
+    }
+  }
+  lines.push("");
+
+  lines.push(`-- Top signals by EV% (event_id / commence_time / is_in_play surfaced per FIX 5) --`);
+  if (report.topSignals.length === 0) {
+    lines.push("  (none)");
+  } else {
+    for (const s of report.topSignals) {
+      lines.push(
+        `  ${s.eventId} ${s.bookmaker}/${s.outcome} ev=${pct(s.evPct)} n_books=${s.nBooksInConsensus} ` +
+          `commence=${s.commenceTime} in_play=${s.isInPlay} raw_sum=${s.consensusRawSum.toFixed(4)}`,
+      );
+    }
+  }
 
   return lines.join("\n");
 }
@@ -92,12 +121,15 @@ async function main(): Promise<void> {
 
   const dbPlanLimitMb = process.env.DB_PLAN_LIMIT_MB ? Number(process.env.DB_PLAN_LIMIT_MB) : null;
 
-  const [{ graded, ungradedCount }, missedCloseCount, creditBurn, dbSizeBytes] = await Promise.all([
-    fetchGradedSignals(db),
-    fetchMissedCloseCount(db),
-    creditGuard.getBurnRate(),
-    fetchDbSizeBytes(db),
-  ]);
+  const [{ graded, ungradedCount }, missedCloseCount, creditBurn, dbSizeBytes, topSignals, exclusionBreakdown] =
+    await Promise.all([
+      fetchGradedSignals(db),
+      fetchMissedCloseCount(db),
+      creditGuard.getBurnRate(),
+      fetchDbSizeBytes(db),
+      fetchSignalsView(db),
+      fetchLatestExclusionBreakdown(db),
+    ]);
 
   const report = computeReport({
     gradedSignals: graded,
@@ -107,6 +139,8 @@ async function main(): Promise<void> {
     monthlyQuota,
     dbSizeBytes,
     dbPlanLimitBytes: dbPlanLimitMb ? dbPlanLimitMb * 1024 * 1024 : null,
+    topSignals,
+    exclusionBreakdown,
   });
 
   console.log(render(report));

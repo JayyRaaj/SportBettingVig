@@ -1,0 +1,610 @@
+{
+  "id": "18712bba-c4ca-413f-a1dd-e3f6c682acea",
+  "prevId": "c738c60f-a76a-4aa6-b25f-8afa573c4c16",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.closing_lines": {
+      "name": "closing_lines",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closing_fair_prob": {
+          "name": "closing_fair_prob",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closing_decimal": {
+          "name": "closing_decimal",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "captured_at": {
+          "name": "captured_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "n_books": {
+          "name": "n_books",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "closing_lines_event_id_events_event_id_fk": {
+          "name": "closing_lines_event_id_events_event_id_fk",
+          "tableFrom": "closing_lines",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "event_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "closing_lines_event_id_outcome_pk": {
+          "name": "closing_lines_event_id_outcome_pk",
+          "columns": [
+            "event_id",
+            "outcome"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.credit_ledger": {
+      "name": "credit_ledger",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "called_at": {
+          "name": "called_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sport_key": {
+          "name": "sport_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credits_charged": {
+          "name": "credits_charged",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requests_remaining_header": {
+          "name": "requests_remaining_header",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "daily_running_total": {
+          "name": "daily_running_total",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.events": {
+      "name": "events",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "sport_key": {
+          "name": "sport_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "home_team": {
+          "name": "home_team",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "away_team": {
+          "name": "away_team",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commence_time": {
+          "name": "commence_time",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closing_captured_at": {
+          "name": "closing_captured_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "missed_close": {
+          "name": "missed_close",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "winner": {
+          "name": "winner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.exclusion_log": {
+      "name": "exclusion_log",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "run_at": {
+          "name": "run_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.scheduler_state": {
+      "name": "scheduler_state",
+      "schema": "",
+      "columns": {
+        "sport_key": {
+          "name": "sport_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "last_polled_at": {
+          "name": "last_polled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_tier": {
+          "name": "last_tier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.signals": {
+      "name": "signals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "detected_at": {
+          "name": "detected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bookmaker": {
+          "name": "bookmaker",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "book_decimal": {
+          "name": "book_decimal",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consensus_fair_prob": {
+          "name": "consensus_fair_prob",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consensus_raw_prob": {
+          "name": "consensus_raw_prob",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consensus_raw_sum": {
+          "name": "consensus_raw_sum",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "n_books_in_consensus": {
+          "name": "n_books_in_consensus",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ev_pct": {
+          "name": "ev_pct",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kelly_used": {
+          "name": "kelly_used",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "devig_method": {
+          "name": "devig_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "signals_event_id_events_event_id_fk": {
+          "name": "signals_event_id_events_event_id_fk",
+          "tableFrom": "signals",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "event_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.snapshots": {
+      "name": "snapshots",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "captured_at": {
+          "name": "captured_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bookmaker": {
+          "name": "bookmaker",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "market": {
+          "name": "market",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_decimal": {
+          "name": "price_decimal",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "book_overround": {
+          "name": "book_overround",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "credits_charged": {
+          "name": "credits_charged",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_in_play": {
+          "name": "is_in_play",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "snapshots_event_captured_idx": {
+          "name": "snapshots_event_captured_idx",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "captured_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "snapshots_captured_idx": {
+          "name": "snapshots_captured_idx",
+          "columns": [
+            {
+              "expression": "captured_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "snapshots_event_id_events_event_id_fk": {
+          "name": "snapshots_event_id_events_event_id_fk",
+          "tableFrom": "snapshots",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "event_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {
+    "public.signals_view": {
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "detected_at": {
+          "name": "detected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commence_time": {
+          "name": "commence_time",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bookmaker": {
+          "name": "bookmaker",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "book_decimal": {
+          "name": "book_decimal",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consensus_fair_prob": {
+          "name": "consensus_fair_prob",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consensus_raw_prob": {
+          "name": "consensus_raw_prob",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consensus_raw_sum": {
+          "name": "consensus_raw_sum",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "n_books_in_consensus": {
+          "name": "n_books_in_consensus",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ev_pct": {
+          "name": "ev_pct",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kelly_used": {
+          "name": "kelly_used",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "devig_method": {
+          "name": "devig_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "definition": "select \"signals\".\"id\", \"signals\".\"detected_at\", \"signals\".\"event_id\", \"events\".\"commence_time\", \"signals\".\"detected_at\" > \"events\".\"commence_time\" as \"is_in_play\", \"signals\".\"bookmaker\", \"signals\".\"outcome\", \"signals\".\"book_decimal\", \"signals\".\"consensus_fair_prob\", \"signals\".\"consensus_raw_prob\", \"signals\".\"consensus_raw_sum\", \"signals\".\"n_books_in_consensus\", \"signals\".\"ev_pct\", \"signals\".\"kelly_used\", \"signals\".\"devig_method\" from \"signals\" inner join \"events\" on \"events\".\"event_id\" = \"signals\".\"event_id\"",
+      "name": "signals_view",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
+    }
+  },
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

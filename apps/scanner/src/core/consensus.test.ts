@@ -1,84 +1,106 @@
 import { describe, expect, it } from "vitest";
-import { buildConsensus, type ConsensusBookInput } from "./consensus.js";
+import { buildConsensus, buildMarketConsensus, type ConsensusBookInput } from "./consensus.js";
 
-function book(bookmaker: string, priceDecimal: number, overround: number): ConsensusBookInput {
-  return { bookmaker, outcome: "Yankees", priceDecimal, fairProb: 1 / priceDecimal / overround, overround };
+function book(bookmaker: string, outcome: string, priceDecimal: number, fairProb: number): ConsensusBookInput {
+  return { bookmaker, outcome, priceDecimal, fairProb, overround: 1.05 };
 }
 
-// Six books, all quoting the same fair-ish price so the median is unambiguous.
-function sixBooks(targetPrice: number, targetOverround = 1.05): ConsensusBookInput[] {
-  return [
-    book("A", targetPrice, targetOverround),
-    book("B", 1.9, 1.05),
-    book("C", 1.95, 1.05),
-    book("D", 2.0, 1.05),
-    book("E", 2.05, 1.05),
-    book("F", 2.1, 1.05),
-  ];
+// Five books agreeing closely on both sides of a two-way market, summing
+// each outcome's raw median to slightly above 1 (as real per-outcome
+// medians do) so renormalization has something to correct.
+function fiveBookMarket(): Record<string, ConsensusBookInput[]> {
+  const home = [0.51, 0.52, 0.5, 0.505, 0.515];
+  const away = [0.51, 0.5, 0.52, 0.515, 0.505]; // mirrors home instead of 1-home, sum drifts above 1
+  return {
+    Home: home.map((p, i) => book(["A", "B", "C", "D", "E"][i]!, "Home", 1 / p, p)),
+    Away: away.map((p, i) => book(["A", "B", "C", "D", "E"][i]!, "Away", 1 / p, p)),
+  };
 }
+
+describe("buildMarketConsensus", () => {
+  it("medians each outcome independently, then renormalizes so they sum to 1", () => {
+    const result = buildMarketConsensus(fiveBookMarket());
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+
+    expect(result.perOutcome.Home!.rawProb).toBeCloseTo(0.51, 5);
+    expect(result.perOutcome.Away!.rawProb).toBeCloseTo(0.51, 5);
+    expect(result.rawSum).toBeCloseTo(1.02, 5);
+
+    const sumOfFair = result.perOutcome.Home!.fairProb + result.perOutcome.Away!.fairProb;
+    expect(sumOfFair).toBeCloseTo(1.0, 9);
+  });
+
+  it("is insufficient_books for the whole market if any single outcome falls short", () => {
+    const market = fiveBookMarket();
+    market.Away = market.Away!.slice(0, 3); // only 3 books left for Away
+    const result = buildMarketConsensus(market);
+    expect(result.status).toBe("insufficient_books");
+    if (result.status !== "insufficient_books") return;
+    expect(result.reasons.Away).toContain("3 book(s)");
+  });
+
+  it("takes the median, not the mean, of fair probabilities", () => {
+    const market = fiveBookMarket();
+    const result = buildMarketConsensus(market);
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") {
+      expect(result.perOutcome.Home!.rawProb).toBe(0.51); // middle of sorted [0.5,0.505,0.51,0.515,0.52]
+    }
+  });
+});
 
 describe("buildConsensus", () => {
   it("EXCLUDES the evaluated book from its own consensus", () => {
-    // Book A is a wild outlier (1.01, ~99% implied prob). If A were included
-    // in its own consensus, the median would be dragged toward it and EV
-    // against A would be understated. This test fails if exclusion is broken.
-    const books = sixBooks(1.01);
-    const result = buildConsensus(books, "A", "Yankees");
-    expect(result.outcome).toBe("ok");
-    if (result.outcome === "ok") {
-      // median of B..F's fair probs, none of which is anywhere near A's 0.99
-      expect(result.fairProb).toBeLessThan(0.6);
-      expect(result.nBooks).toBe(5);
+    // Book A is a wild outlier. If A were included in its own consensus,
+    // the median would be dragged toward it.
+    const market: Record<string, ConsensusBookInput[]> = {
+      Home: [
+        book("A", "Home", 1.01, 0.99),
+        book("B", "Home", 1.9, 0.5),
+        book("C", "Home", 1.95, 0.49),
+        book("D", "Home", 2.0, 0.48),
+        book("E", "Home", 2.05, 0.47),
+        book("F", "Home", 2.1, 0.46),
+      ],
+      Away: [
+        book("A", "Away", 20, 0.01),
+        book("B", "Away", 2.0, 0.5),
+        book("C", "Away", 2.04, 0.51),
+        book("D", "Away", 2.08, 0.52),
+        book("E", "Away", 2.13, 0.53),
+        book("F", "Away", 2.17, 0.54),
+      ],
+    };
+
+    const result = buildConsensus(market, "A");
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") {
+      // median of B..F's fair probs, none of which is anywhere near A's outlier
+      expect(result.perOutcome.Home!.rawProb).toBeLessThan(0.6);
+      expect(result.perOutcome.Home!.nBooks).toBe(5);
     }
   });
 
-  it("discards books with overround above 1.12 on a two-way market", () => {
-    const books = [
-      ...sixBooks(2.0),
-      book("G", 2.0, 1.2), // too soft, should be excluded from B's consensus too
-    ];
-    const result = buildConsensus(books, "A", "Yankees");
-    expect(result.outcome).toBe("ok");
-    if (result.outcome === "ok") {
-      expect(result.nBooks).toBe(5); // G excluded, A excluded (it's the eval target)
-    }
-  });
+  it("excludes the evaluated book's canonical entity too (lowvig <-> betonlineag)", () => {
+    const market: Record<string, ConsensusBookInput[]> = {
+      Home: [
+        book("lowvig", "Home", 2.0, 0.5),
+        book("betonlineag", "Home", 2.0, 0.5),
+        book("B", "Home", 1.9, 0.51),
+        book("C", "Home", 1.95, 0.505),
+        book("D", "Home", 2.0, 0.5),
+        book("E", "Home", 2.05, 0.495),
+        book("F", "Home", 2.1, 0.49),
+      ],
+    };
 
-  it("requires at least 5 remaining books, otherwise skips with a reason", () => {
-    const books = sixBooks(2.0).slice(0, 4); // only 4 total, 3 remain after excluding A
-    const result = buildConsensus(books, "A", "Yankees");
-    expect(result.outcome).toBe("insufficient_books");
-    if (result.outcome === "insufficient_books") {
-      expect(result.nBooks).toBe(3);
-    }
-  });
-
-  it("takes the median, not the mean, of remaining fair probabilities", () => {
-    // fair probs excluding A: 1/1.9/1.05=0.5013, 1/1.95/1.05=0.4883,
-    // 1/2.0/1.05=0.4762, 1/2.05/1.05=0.4644, 1/2.1/1.05=0.4535
-    // sorted: 0.4535, 0.4644, 0.4762, 0.4883, 0.5013 -> median = 0.4762
-    const books = sixBooks(2.0);
-    const result = buildConsensus(books, "A", "Yankees");
-    expect(result.outcome).toBe("ok");
-    if (result.outcome === "ok") {
-      expect(result.fairProb).toBeCloseTo(0.4762, 3);
-    }
-  });
-
-  it("only considers quotes for the target outcome", () => {
-    const books: ConsensusBookInput[] = [
-      book("A", 2.0, 1.05),
-      book("B", 1.9, 1.05),
-      book("C", 1.95, 1.05),
-      book("D", 2.0, 1.05),
-      book("E", 2.05, 1.05),
-      book("F", 2.1, 1.05),
-      { bookmaker: "G", outcome: "Red Sox", priceDecimal: 1.5, fairProb: 0.9, overround: 1.05 },
-    ];
-    const result = buildConsensus(books, "A", "Yankees");
-    expect(result.outcome).toBe("ok");
-    if (result.outcome === "ok") {
-      expect(result.nBooks).toBe(5); // G's Red Sox quote never enters this outcome's consensus
+    // Evaluating "lowvig" should also exclude "betonlineag" from its
+    // consensus — they're the same entity. Only B..F should remain (5).
+    const result = buildConsensus({ Home: market.Home! }, "lowvig", 5);
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") {
+      expect(result.perOutcome.Home!.nBooks).toBe(5);
     }
   });
 });
